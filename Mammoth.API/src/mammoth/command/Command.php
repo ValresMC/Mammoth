@@ -6,50 +6,68 @@ namespace mammoth\command;
 
 use mammoth\plugin\Plugin;
 
-final class Command {
+class Command extends CommandNode {
 
     /**
      * @param ?Plugin $owner null for Mammoth's own commands
-     * @param \Closure(Command, string, list<string>): bool $executor false shows the usage
+     * @param (\Closure(Command, string, list<string>): bool)|null $executor optional callback for legacy commands
      * @param list<string> $aliases
      */
     public function __construct(
-        private readonly string $name,
+        string $name,
         private readonly ?Plugin $owner,
-        private readonly \Closure $executor,
-        private readonly string $description = '',
+        private readonly ?\Closure $executor = null,
+        string $description = '',
         private readonly string $usage = '',
-        private readonly array $aliases = [],
+        array $aliases = [],
     ) {
-    }
-
-    public function getName(): string {
-        return $this->name;
+        parent::__construct($name, $description, $aliases);
     }
 
     public function getOwner(): ?Plugin {
         return $this->owner;
     }
 
-    public function getDescription(): string {
-        return $this->description;
-    }
-
     public function getUsage(): string {
-        return $this->usage !== '' ? $this->usage : CommandMap::PREFIX . $this->name;
+        return $this->usage !== '' ? $this->usage : CommandMap::PREFIX . $this->getName() . $this->subCommandUsage();
+    }
+
+    /** @param list<string> $arguments */
+    final public function execute(string $label, array $arguments): bool {
+        return $this->executeWithUsage($label, $arguments) === null;
     }
 
     /**
-     * @return list<string>
-     */
-    public function getAliases(): array {
-        return $this->aliases;
-    }
-
-    /**
+     * @internal
      * @param list<string> $arguments
+     * @return ?string the usage to show when the handler returns false
      */
-    public function execute(string $label, array $arguments): bool {
-        return ($this->executor)($this, $label, $arguments);
+    final public function executeWithUsage(string $label, array $arguments): ?string {
+        $target = $this;
+        $path = [$label];
+        foreach ($arguments as $argument) {
+            if (!is_string($argument)) {
+                break;
+            }
+            $subCommand = $target->getSubCommand($argument);
+            if ($subCommand === null) {
+                break;
+            }
+            $target = $subCommand;
+            $path[] = $argument;
+        }
+
+        $remaining = $target === $this ? $arguments : array_slice($arguments, count($path) - 1);
+        $context = new CommandContext($this, $path, $remaining, $target instanceof SubCommand ? $target : null);
+        if ($target->run($context)) {
+            return null;
+        }
+        return $target instanceof SubCommand
+            ? $target->getUsage(CommandMap::PREFIX . implode(' ', $path))
+            : $this->getUsage();
+    }
+
+    protected function run(CommandContext $context): bool {
+        return $this->executor === null ? false : ($this->executor)($this, $context->getLabel(), $context->arguments);
     }
 }

@@ -71,8 +71,9 @@ final class CommandMap {
             return true;
         }
         try {
-            if (!$command->execute($label, $arguments)) {
-                $this->game->getLocalPlayer()?->sendMessage('§cUsage: ' . $command->getUsage());
+            $usage = $command->executeWithUsage($label, $arguments);
+            if ($usage !== null) {
+                $this->game->getLocalPlayer()?->sendMessage('§cUsage: ' . $usage);
             }
         } catch (\Throwable $error) {
             ($command->getOwner()?->getLogger() ?? $this->game->getLogger())->logException($error);

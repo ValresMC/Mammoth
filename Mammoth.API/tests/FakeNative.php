@@ -8,6 +8,8 @@ final class FakeNative {
 
     /** @var list<array{int, string}> level and message of every log line */
     public static array $logs = [];
+    /** @var list<string> messages queued for the local chat */
+    public static array $messages = [];
 
     /** @var array<int, bool> what the loader was last told to raise, by event id */
     public static array $listening = [];

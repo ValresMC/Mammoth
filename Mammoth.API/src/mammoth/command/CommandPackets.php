@@ -11,9 +11,19 @@ final class CommandPackets {
 
     private const AVAILABLE_COMMANDS = 0x4C;
     private const COMMAND_REQUEST = 0x4D;
-    private const RAW_TEXT = 0x100000 | 70;
+    private const VALID_PARAMETER = 0x100000;
+    private const ENUM_PARAMETER = self::VALID_PARAMETER | 0x200000;
+    private const RAW_TEXT = self::VALID_PARAMETER | 70;
 
     private int $offset = 0;
+    private int $nextEnumValueIndex = 0;
+    private int $nextEnumIndex = 0;
+    /** @var array<string, int> */
+    private array $enumValueIndices = [];
+    /** @var array<string, true> */
+    private array $enumNames = [];
+    private string $addedEnumValues = '';
+    private string $addedEnums = '';
 
     private function __construct(private readonly string $buffer) {
     }
@@ -46,13 +56,25 @@ final class CommandPackets {
             return null;
         }
 
+        $valueCountOffset = $this->offset;
+        $this->nextEnumValueIndex = $this->count();
+        $valuesOffset = $this->offset;
+        for ($index = 0; $index < $this->nextEnumValueIndex; ++$index) {
+            $this->enumValueIndices[$this->string()] ??= $index;
+        }
+        $valuesEnd = $this->offset;
+
         $this->skipStrings();
         $this->skipStrings();
-        $this->skipStrings();
-        for ($count = $this->count(); $count > 0; --$count) {
-            $this->skipString();
+        $enumCountOffset = $this->offset;
+        $this->nextEnumIndex = $this->count();
+        $enumsOffset = $this->offset;
+        for ($count = $this->nextEnumIndex; $count > 0; --$count) {
+            $this->enumNames[strtolower($this->string())] = true;
             $this->skip(4 * $this->count());
         }
+        $enumsEnd = $this->offset;
+
         for ($count = $this->count(); $count > 0; --$count) {
             $this->skipString();
             for ($pairs = $this->count(); $pairs > 0; --$pairs) {
@@ -73,11 +95,11 @@ final class CommandPackets {
         $this->validateTail();
 
         $prefix = substr(CommandMap::PREFIX, 1);
-        $local = [$prefix => 'Lists the local commands'];
+        $local = [$prefix => null];
         foreach ($commands as $command) {
             foreach ([$command->getName(), ...$command->getAliases()] as $label) {
                 if (preg_match('/\A[a-z0-9_][a-z0-9_-]*\z/i', $label) === 1) {
-                    $local[$prefix . strtolower($label)] ??= $command->getDescription();
+                    $local[$prefix . strtolower($label)] ??= $command;
                 }
             }
         }
@@ -87,11 +109,21 @@ final class CommandPackets {
         }
 
         $entries = '';
-        foreach ($local as $name => $description) {
-            $entries .= self::encodeCommand($name, $description);
+        $overloadsByCommand = [];
+        foreach ($local as $name => $command) {
+            if ($command === null) {
+                $entries .= self::encodeCommand($name, 'Lists the local commands', [self::encodeOverload([self::rawParameter()])]);
+                continue;
+            }
+            $overloads = $overloadsByCommand[spl_object_id($command)] ??= $this->encodeOverloads($command);
+            $entries .= self::encodeCommand($name, $command->getDescription(), $overloads);
         }
         // keep the server's command records and enum indices byte for byte
-        return substr($this->buffer, 0, $countOffset) . Binary::writeUnsignedVarInt($commandCount + count($local))
+        return substr($this->buffer, 0, $valueCountOffset) . Binary::writeUnsignedVarInt($this->nextEnumValueIndex)
+            . substr($this->buffer, $valuesOffset, $valuesEnd - $valuesOffset) . $this->addedEnumValues
+            . substr($this->buffer, $valuesEnd, $enumCountOffset - $valuesEnd) . Binary::writeUnsignedVarInt($this->nextEnumIndex)
+            . substr($this->buffer, $enumsOffset, $enumsEnd - $enumsOffset) . $this->addedEnums
+            . substr($this->buffer, $enumsEnd, $countOffset - $enumsEnd) . Binary::writeUnsignedVarInt($commandCount + count($local))
             . substr($this->buffer, $commandsOffset, $tailOffset - $commandsOffset) . $entries
             . substr($this->buffer, $tailOffset);
     }
@@ -113,7 +145,7 @@ final class CommandPackets {
 
     private function validateTail(): void {
         for ($count = $this->count(); $count > 0; --$count) {
-            $this->skipString();
+            $this->enumNames[strtolower($this->string())] = true;
             $this->skipStrings();
         }
         for ($count = $this->count(); $count > 0; --$count) {
@@ -125,12 +157,73 @@ final class CommandPackets {
         }
     }
 
-    private static function encodeCommand(string $name, string $description): string {
-        // plugin.yml doesn't declare argument types, so leave arguments to the local command
-        $parameter = self::encodeString('arguments') . pack('V', self::RAW_TEXT) . "\x01\x00";
-        $overload = "\x00\x01" . $parameter;
+    /**
+     * @param list<string> $path the encoded parameters of the parent path
+     * @return list<string>
+     */
+    private function encodeOverloads(CommandNode $command, array $path = []): array {
+        $children = $command->getSubCommands();
+        if ($children === []) {
+            return [self::encodeOverload([...$path, self::rawParameter()])];
+        }
+
+        $overloads = [];
+        $leafLabels = [];
+        foreach ($children as $child) {
+            $labels = [$child->getName(), ...$child->getAliases()];
+            if ($child->getSubCommands() === []) {
+                array_push($leafLabels, ...$labels);
+                continue;
+            }
+            $childPath = [...$path, $this->enumParameter($labels)];
+            array_push($overloads, ...$this->encodeOverloads($child, $childPath));
+        }
+        if ($leafLabels !== []) {
+            $overloads[] = self::encodeOverload([...$path, $this->enumParameter($leafLabels), self::rawParameter()]);
+        }
+        // the parent can also run on its own
+        $overloads[] = self::encodeOverload($path);
+        return $overloads;
+    }
+
+    /** @param non-empty-list<string> $labels */
+    private function enumParameter(array $labels): string {
+        $enumIndex = $this->nextEnumIndex++;
+        if ($enumIndex >= self::VALID_PARAMETER) {
+            throw new \UnexpectedValueException('invalid command enum index');
+        }
+        $name = 'mammoth_subcommand_' . $enumIndex;
+        while (isset($this->enumNames[$name])) {
+            $name .= '_';
+        }
+
+        $indices = '';
+        foreach ($labels as $label) {
+            $label = strtolower($label);
+            if (!isset($this->enumValueIndices[$label])) {
+                $this->enumValueIndices[$label] = $this->nextEnumValueIndex++;
+                $this->addedEnumValues .= self::encodeString($label);
+            }
+            $indices .= pack('V', $this->enumValueIndices[$label]);
+        }
+        $this->addedEnums .= self::encodeString($name) . Binary::writeUnsignedVarInt(count($labels)) . $indices;
+        return self::encodeString('subcommand') . pack('V', self::ENUM_PARAMETER | $enumIndex) . "\x00\x00";
+    }
+
+    private static function rawParameter(): string {
+        return self::encodeString('arguments') . pack('V', self::RAW_TEXT) . "\x01\x00";
+    }
+
+    /** @param list<string> $parameters */
+    private static function encodeOverload(array $parameters): string {
+        return "\x00" . Binary::writeUnsignedVarInt(count($parameters)) . implode('', $parameters);
+    }
+
+    /** @param list<string> $overloads */
+    private static function encodeCommand(string $name, string $description, array $overloads): string {
         return self::encodeString($name) . self::encodeString($description) . "\x00\x00"
-            . self::encodeString('any') . "\xff\xff\xff\xff" . "\x00\x01" . $overload;
+            . self::encodeString('any') . "\xff\xff\xff\xff" . "\x00"
+            . Binary::writeUnsignedVarInt(count($overloads)) . implode('', $overloads);
     }
 
     private static function encodeString(string $text): string {

@@ -80,6 +80,9 @@ Declare the unprefixed command name in `plugin.yml` and handle it in `onCommand(
 in the chat to run it locally. `/-` opens the local help, and ordinary slash commands still
 go to the server.
 
+If the chat screen pauses player updates, Mammoth queues the local command until the player
+becomes available again.
+
 On protocol 2225, Mammoth adds local names and aliases to the server's
 [AvailableCommandsPacket](https://mojang.github.io/bedrock-protocol-docs/1.26.65/packets/available-commands-packet/)
 for chat suggestions. Load the plugin before joining. Reconnect after loading, disabling or reloading a
@@ -114,6 +117,56 @@ fileinfo. Every other extension PHP ships is in `php/ext`: enable it in `php/php
 
 Everything runs on your side: an event is about you or about what the server sends you, `sendMessage()` writes in
 your own chat, and a cancelled action never reaches the server.
+
+### Command classes
+
+Extend `Command` and register the instance from your plugin's `onEnable()`. Pass the plugin
+as the owner so Mammoth removes the command and its aliases when the plugin is disabled.
+
+```php
+use mammoth\command\Command;
+use mammoth\command\CommandContext;
+use mammoth\command\SubCommand;
+use mammoth\plugin\PluginBase;
+
+final class Main extends PluginBase {
+
+    protected function onEnable(): void {
+        $this->getGame()->getCommandMap()->register(new ToolsCommand($this));
+    }
+}
+
+final class ToolsCommand extends Command {
+
+    public function __construct(PluginBase $owner) {
+        parent::__construct('tools', $owner, description: 'Local tools', aliases: ['t']);
+        $this->addSubCommand(new EchoSubCommand());
+    }
+}
+
+final class EchoSubCommand extends SubCommand {
+
+    public function __construct() {
+        parent::__construct('echo', 'Repeats a message', usage: '<message>', aliases: ['e']);
+    }
+
+    protected function run(CommandContext $context): bool {
+        if ($context->arguments === []) {
+            return false;
+        }
+        $context->getPlayer()?->sendMessage(implode(' ', $context->arguments));
+        return true;
+    }
+}
+```
+
+In chat, `/-tools echo Hello` and `/-t e Hello` both display `Hello`. The context contains the
+labels the player typed in `path` and the remaining tokens in `arguments`. Returning `false`
+shows the selected command's usage. A command with children lists their names in its default
+usage. A `SubCommand` can also call `addSubCommand()` to register another level.
+
+On supported versions, the chat suggests the root name and aliases, then sub-command names
+and aliases for the current path. It accepts free-form arguments after the last sub-command.
 
 ## Events
 

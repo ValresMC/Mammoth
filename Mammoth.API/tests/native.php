@@ -12,6 +12,10 @@ function log(int $level, string $message): void {
     FakeNative::$logs[] = [$level, $message];
 }
 
+function send_message(string $message): void {
+    FakeNative::$messages[] = $message;
+}
+
 function listen(int $event, bool $listening): void {
     FakeNative::$listening[$event] = $listening;
 }

@@ -35,6 +35,7 @@ final class Game {
     private const RELOAD = 47;
     private const SELF_CHECK = 48;
     private const FORGET_WEB_SCREEN = 49;
+    private const LOCAL_COMMAND_TIMEOUT_TICKS = 60;
     public const UNNAMED_SCREEN = 'menu';
 
     private static ?Game $instance = null;
@@ -43,6 +44,8 @@ final class Game {
     private readonly PluginManager $pluginManager;
     private readonly CommandMap $commandMap;
     private int $tick = 0;
+    /** @var list<array{line: string, expiresAt: int}> */
+    private array $pendingLocalCommands = [];
     /** @var array<string, TaskScheduler> by plugin name */
     private array $schedulers = [];
     private readonly LocalPlayer $localPlayer;
@@ -153,7 +156,7 @@ final class Game {
      * the loader only ticks php while some task waits
      */
     private function updateTicking(): void {
-        $busy = isset($this->watcher) && $this->watcher->wanted();
+        $busy = $this->pendingLocalCommands !== [] || (isset($this->watcher) && $this->watcher->wanted());
         foreach ($this->schedulers as $scheduler) {
             $busy = $busy || !$scheduler->isEmpty();
         }
@@ -327,6 +330,33 @@ final class Game {
         $this->logger->info('every plugin is disabled');
     }
 
+    private function dispatchLocalCommand(string $line): bool {
+        if ($this->pendingLocalCommands === [] && $this->isInWorld()) {
+            return $this->commandMap->dispatch($line);
+        }
+        // the chat box can stop player updates before it submits the command
+        $this->pendingLocalCommands[] = ['line' => $line, 'expiresAt' => $this->tick + self::LOCAL_COMMAND_TIMEOUT_TICKS];
+        $this->updateTicking();
+        return true;
+    }
+
+    private function flushLocalCommands(): void {
+        if ($this->pendingLocalCommands === []) {
+            return;
+        }
+        $pending = array_filter($this->pendingLocalCommands, fn(array $entry): bool => $this->tick < $entry['expiresAt']);
+        if ($pending !== [] && !$this->isInWorld()) {
+            $this->pendingLocalCommands = array_values($pending);
+            return;
+        }
+
+        $this->pendingLocalCommands = [];
+        $this->updateTicking();
+        foreach ($pending as $entry) {
+            $this->commandMap->dispatch($entry['line']);
+        }
+    }
+
     /**
      * @param list<int|float|string> $arguments
      */
@@ -342,7 +372,7 @@ final class Game {
             }
             if ($id === NativeEvent::COMMAND_REQUEST) {
                 $line = CommandPackets::localRequest($arguments[0]);
-                return $line !== null && $this->commandMap->dispatch($line);
+                return $line !== null && $this->dispatchLocalCommand($line);
             }
             if ($id === NativeEvent::AVAILABLE_COMMANDS) {
                 // the command records use the protocol shared by the verified 26.60 through 26.65 builds
@@ -362,6 +392,7 @@ final class Game {
                 if ($this->watcher->wanted()) {
                     $this->watcher->tick();
                 }
+                $this->flushLocalCommands();
                 return false;
             }
             $event = NativeEvent::create($id, $arguments);
