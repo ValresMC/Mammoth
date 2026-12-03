@@ -66,6 +66,8 @@ final class LocalPlayer {
     private const CONTAINER_SCREEN = 52;
     private const MOVE_KEYS = 57;
     private const HOLD_MOVE = 58;
+    private const SET_LOCAL_EFFECT = 65;
+    private const DESTROY_BLOCK = 66;
     // what each entity takes in NEARBY_ENTITIES' result
     private const ENTITY_FIELDS = 23;
 
@@ -315,6 +317,14 @@ final class LocalPlayer {
     }
 
     /**
+     * applies an effect in this client only, for the given number of ticks
+     * level zero removes it
+     */
+    public function setLocalEffect(int $id, int $level, int $duration = 2147483647): bool {
+        return self::done(self::call(self::SET_LOCAL_EFFECT, [$id, $level, $level === 0 ? 0 : $duration]));
+    }
+
+    /**
      * items written one after the other, each its fields then its enchantments, or a null for an empty slot;
      * $count slots, or up to the end when there are fewer
      *
@@ -558,6 +568,13 @@ final class LocalPlayer {
      */
     public function breakBlock(Vector3 $block, int $face = Facing::UP): bool {
         return (bool) (self::call(self::BREAK_BLOCK, [...self::cell($block), $face])[0] ?? false);
+    }
+
+    /**
+     * asks the game to finish a block break on its next player update; the server can reject it
+     */
+    public function destroyBlock(Vector3 $block, int $face = Facing::UP): bool {
+        return (bool) (self::call(self::DESTROY_BLOCK, [...self::cell($block), $face])[0] ?? false);
     }
 
     /**

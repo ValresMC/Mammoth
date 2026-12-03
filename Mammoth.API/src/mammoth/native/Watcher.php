@@ -61,7 +61,10 @@ final class Watcher {
     public function tick(): void {
         $manager = $this->game->getPluginManager();
         $player = $this->game->getLocalPlayer();
-        $session = $player !== null ? $this->game->getSession() : Session::NONE;
+        $session = $this->game->getSession();
+        if ($player === null && $session !== Session::NONE) {
+            return;
+        }
         if ($session !== $this->session) {
             if ($this->session !== Session::NONE) {
                 $this->call(ServerQuitEvent::class, fn() => new ServerQuitEvent($this->session));

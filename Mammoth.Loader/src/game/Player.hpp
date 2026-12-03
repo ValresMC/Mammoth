@@ -85,6 +85,8 @@ void use_item();
 void place_block(const world::BlockPosition& position);
 // starts breaking the block; the updates that follow keep at it, like holding attack, until it breaks
 bool break_block(const world::BlockPosition& position, int face);
+// completes a break in the next player update, with the game's own server action
+bool destroy_block(const world::BlockPosition& position, int face);
 void stop_breaking();
 
 // runs on the player's next update, where the game expects calls into it

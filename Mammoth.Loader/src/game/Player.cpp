@@ -426,6 +426,35 @@ bool break_block(const world::BlockPosition& position, int face) {
     return true;
 }
 
+bool destroy_block(const world::BlockPosition& position, int face) {
+    if (face < 0 || face > 5) {
+        return false;
+    }
+    actions.emplace_back([position, face](std::uintptr_t player) {
+        stop(player);
+        const std::uintptr_t mode = game_mode(player);
+        if (!Image::current().matches(offsets::get().GameMode.DestroyBlock)) {
+            return;
+        }
+        const auto start = virtual_function(mode, offsets::get().GameMode.StartDestroySlot);
+        const auto destroy = virtual_function(mode, offsets::get().GameMode.DestroyBlockSlot);
+        if (!start || !destroy) {
+            return;
+        }
+        bool already_destroyed = false;
+        using StartDestroy = bool (*)(std::uintptr_t mode, const world::BlockPosition* position, std::uint8_t face,
+                                      bool* destroyed);
+        const bool started = reinterpret_cast<StartDestroy>(*start)(mode, &position, static_cast<std::uint8_t>(face),
+                                                                    &already_destroyed);
+        if (!started || already_destroyed) {
+            return;
+        }
+        using DestroyBlock = bool (*)(std::uintptr_t mode, const world::BlockPosition* position, std::uint8_t face);
+        reinterpret_cast<DestroyBlock>(*destroy)(mode, &position, static_cast<std::uint8_t>(face));
+    });
+    return true;
+}
+
 void stop_breaking() {
     actions.emplace_back(&stop);
 }

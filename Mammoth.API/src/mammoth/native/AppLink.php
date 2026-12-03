@@ -41,7 +41,8 @@ final class AppLink {
      * @return array<string, mixed>
      */
     private function status(): array {
-        $session = match ($this->game->getSession()) {
+        $sessionType = $this->game->getSession();
+        $session = match ($sessionType) {
             Session::SINGLEPLAYER => 'singleplayer',
             Session::REALM => 'realm',
             Session::SERVER => 'server',
@@ -58,7 +59,7 @@ final class AppLink {
         return [
             'version' => $this->game->getVersion(),
             'session' => $session,
-            'inWorld' => $this->game->isInWorld(),
+            'inWorld' => $sessionType !== Session::NONE || $this->game->isInWorld(),
             'playing' => $this->game->isPlaying(),
             'problems' => $this->game->getSelfCheckFailures(),
             'plugins' => $plugins,

@@ -8,6 +8,7 @@
 #include <safetyhook.hpp>
 
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <mutex>
 
@@ -19,8 +20,10 @@ using Clock = std::chrono::steady_clock;
 constexpr std::size_t kMaxName = 96;
 // a screen no frame drew for this long is closed
 constexpr auto kForgotten = std::chrono::milliseconds(200);
+constexpr auto kWorldForgotten = std::chrono::seconds(1);
 // what the world draws under every screen, never a screen of its own
 constexpr std::string_view kHud = "hud_screen";
+constexpr std::string_view kChat = "chat_screen";
 
 safetyhook::MidHook render_hook;
 // the web ui screens draw elsewhere; the few pushed by a function of their own are named by that function
@@ -34,6 +37,7 @@ std::string web;
 std::mutex mutex;
 std::string top;
 Clock::time_point top_at{};
+std::atomic<Clock::rep> world_at{0};
 
 // ScreenView: its tree, the tree's holder, then the root control and its name
 std::string name_of(std::uintptr_t view) {
@@ -48,11 +52,19 @@ std::string name_of(std::uintptr_t view) {
 // lets the game's own code run untouched, whatever else it takes
 void on_render(safetyhook::Context& context) {
     std::string name = name_of(context.rcx);
-    if (!name.empty() && name != kHud) {
-        std::lock_guard lock(mutex);
-        top = std::move(name);
-        top_at = Clock::now();
+    if (name.empty()) {
+        return;
     }
+    const auto now = Clock::now();
+    if (name == kHud || name == kChat) {
+        world_at.store(now.time_since_epoch().count(), std::memory_order_relaxed);
+    }
+    if (name == kHud) {
+        return;
+    }
+    std::lock_guard lock(mutex);
+    top = std::move(name);
+    top_at = now;
 }
 
 template <std::size_t Index>
@@ -93,4 +105,8 @@ std::string current() {
     return Clock::now() - top_at < kForgotten ? top : std::string();
 }
 
+bool world_visible() {
+    const Clock::time_point drawn{Clock::duration(world_at.load(std::memory_order_relaxed))};
+    return drawn.time_since_epoch().count() != 0 && Clock::now() - drawn < kWorldForgotten;
+}
 }

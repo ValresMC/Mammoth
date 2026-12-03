@@ -96,6 +96,8 @@ enum class Op : int {
     HoldMove = 58,
     ChunksPresent = 63,
     CaptureChunk = 64,
+    SetLocalEffect = 65,
+    DestroyBlock = 66,
 };
 
 // window thread; null on success, otherwise why the call failed

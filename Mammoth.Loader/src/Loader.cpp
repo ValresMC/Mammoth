@@ -107,7 +107,10 @@ bool in_world() {
 }
 
 int session() {
-    return static_cast<int>(in_world() ? game::client::session() : game::client::Session::None);
+    if (!in_world() && !game::screen::world_visible()) {
+        return static_cast<int>(game::client::Session::None);
+    }
+    return static_cast<int>(game::client::session());
 }
 
 // asks the game, which hangs when asked from a paused world: a paused player isn't playing anyway

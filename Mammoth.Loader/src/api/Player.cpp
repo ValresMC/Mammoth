@@ -25,6 +25,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -205,6 +206,12 @@ bool call(Op op, std::uintptr_t self, Reader& in, Writer& out) {
         const auto position = block(in);
         const auto face = static_cast<int>(in.integer());
         out.boolean(game::player::break_block(position, face));
+        return true;
+    }
+    case Op::DestroyBlock: {
+        const auto position = block(in);
+        const auto face = static_cast<int>(in.integer());
+        out.boolean(game::player::destroy_block(position, face));
         return true;
     }
     case Op::StopBreaking:
@@ -390,6 +397,21 @@ bool call(Op op, std::uintptr_t self, Reader& in, Writer& out) {
             out.integer(effect.duration);
         }
         return true;
+    case Op::SetLocalEffect: {
+        const auto id = in.integer();
+        const auto level = in.integer();
+        const auto duration = in.integer();
+        if (id < 1 || id > 30 || level < 0 || level > 30 || duration < 0 ||
+            duration > std::numeric_limits<std::int32_t>::max() || (level > 0 && duration == 0)) {
+            return false;
+        }
+        const auto runtime = game::entity::runtime_id(self);
+        out.boolean(runtime && *runtime != 0 &&
+                    game::network::deliver_local_effect(*runtime, static_cast<std::int32_t>(id),
+                                                        static_cast<std::int32_t>(level),
+                                                        static_cast<std::int32_t>(duration)));
+        return true;
+    }
     case Op::CameraPlay: {
         const auto count = in.integer();
         if (count < 2 || count > static_cast<std::int64_t>(render::camera::kMaxShots)) {

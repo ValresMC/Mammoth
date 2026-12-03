@@ -31,6 +31,9 @@ bool send(std::string_view buffer);
 // client handled a packet from its server
 bool deliver_level_event(int event, const std::array<float, 3>& position);
 
+// client thread: level zero removes the effect
+bool deliver_local_effect(std::uint64_t runtime_id, std::int32_t effect_id, std::int32_t level, std::int32_t duration);
+
 // client thread, from the chat box: the line the next TextPacket out carries, to keep that packet as chat()'s template
 void note_chat(std::string_view text);
 

@@ -12,6 +12,9 @@ void uninstall();
 // any thread: the screen drawn over the hud lately, empty while only the hud is
 std::string current();
 
+// any thread: the hud or chat was drawn recently
+bool world_visible();
+
 // the last web ui screen the game pushed through a function naming it, like pause_screen; it stays until forgotten,
 // the game doesn't say when it closes
 std::string web_screen();

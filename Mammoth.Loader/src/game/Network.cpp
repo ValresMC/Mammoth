@@ -188,6 +188,33 @@ void on_dispatch(safetyhook::Context& context) {
     client_handler = client_source_known ? handler : 0;
 }
 
+bool deliver_to_client(int id, const auto& populate) {
+    const auto& packets = offsets::get().MinecraftPackets;
+    if (!client_source_known || client_handler == 0 || !Image::current().matches(packets.CreatePacket)) {
+        return false;
+    }
+    using CreatePacket = void (*)(SharedPacket* out, int id);
+    SharedPacket created;
+    reinterpret_cast<CreatePacket>(Image::current().resolve(packets.CreatePacket.rva))(&created, id);
+    if (created.packet == nullptr) {
+        return false;
+    }
+    // the same dispatcher the receive loop hands the packet to
+    const auto packet = reinterpret_cast<std::uintptr_t>(created.packet);
+    const auto dispatcher = memory::read<std::uintptr_t>(packet + packets.Dispatcher);
+    const auto vtable = dispatcher && *dispatcher != 0 ? memory::read<std::uintptr_t>(*dispatcher) : std::nullopt;
+    const auto handle = vtable ? memory::read<std::uintptr_t>(*vtable + packets.DispatchSlot) : std::nullopt;
+    const bool ready = handle && Image::current().contains_code(*handle) && populate(packet);
+    if (ready) {
+        using Handle = void (*)(std::uintptr_t dispatcher, const void* source, std::uintptr_t handler, SharedPacket* packet);
+        reinterpret_cast<Handle>(*handle)(*dispatcher, client_source.data(), client_handler, &created);
+    }
+    if (created.count != nullptr) {
+        created.count->release();
+    }
+    return ready;
+}
+
 }
 
 void install(SendListener on_send_packet, ReceiveListener on_receive_packet, bool (*is_client_thread)()) {
@@ -205,33 +232,30 @@ void install(SendListener on_send_packet, ReceiveListener on_receive_packet, boo
 
 bool deliver_level_event(int event, const std::array<float, 3>& position) {
     const auto& layout = offsets::get().LevelEventPacket;
-    const auto& packets = offsets::get().MinecraftPackets;
-    if (!client_source_known || client_handler == 0 || !Image::current().matches(packets.CreatePacket)) {
+    return deliver_to_client(layout.Id, [&](std::uintptr_t packet) {
+        return memory::write(packet + layout.EventId, static_cast<std::int32_t>(event)) &&
+            memory::write(packet + layout.Position, position);
+    });
+}
+
+bool deliver_local_effect(std::uint64_t runtime_id, std::int32_t effect_id, std::int32_t level, std::int32_t duration) {
+    const auto& table = offsets::get();
+    const auto& layout = table.MobEffectPacket;
+    const auto& image = Image::current();
+    if (image.build() != table.build || !image.matches(layout.LayoutCheck)) {
         return false;
     }
-    using CreatePacket = void (*)(SharedPacket* out, int id);
-    SharedPacket created;
-    reinterpret_cast<CreatePacket>(Image::current().resolve(packets.CreatePacket.rva))(&created, layout.Id);
-    if (created.packet == nullptr) {
-        return false;
-    }
-    // the way the receive loop hands a packet over: the packet's own dispatcher, given the source, the client's
-    // handler and the shared_ptr
-    const auto packet = reinterpret_cast<std::uintptr_t>(created.packet);
-    const auto dispatcher = memory::read<std::uintptr_t>(packet + packets.Dispatcher);
-    const auto vtable = dispatcher && *dispatcher != 0 ? memory::read<std::uintptr_t>(*dispatcher) : std::nullopt;
-    const auto handle = vtable ? memory::read<std::uintptr_t>(*vtable + packets.DispatchSlot) : std::nullopt;
-    const auto id = static_cast<std::int32_t>(event);
-    const bool ready = handle && Image::current().contains_code(*handle) && memory::write(packet + layout.EventId, id) &&
-                       memory::write(packet + layout.Position, position);
-    if (ready) {
-        using Handle = void (*)(std::uintptr_t dispatcher, const void* source, std::uintptr_t handler, SharedPacket* packet);
-        reinterpret_cast<Handle>(*handle)(*dispatcher, client_source.data(), client_handler, &created);
-    }
-    if (created.count != nullptr) {
-        created.count->release();
-    }
-    return ready;
+    constexpr std::uint8_t kAdd = 1;
+    constexpr std::uint8_t kRemove = 3;
+    const std::uint8_t event = level > 0 ? kAdd : kRemove;
+    const std::int32_t amplifier = level > 0 ? level - 1 : 0;
+    return deliver_to_client(layout.Id, [&](std::uintptr_t packet) {
+        return memory::write(packet + layout.RuntimeId, runtime_id) &&
+            memory::write(packet + layout.Duration, duration) && memory::write(packet + layout.Event, event) &&
+            memory::write(packet + layout.EffectId, effect_id) && memory::write(packet + layout.Amplifier, amplifier) &&
+            memory::write(packet + layout.Particles, false) && memory::write(packet + layout.Ambient, false) &&
+            memory::write(packet + layout.Tick, std::uint64_t{0});
+    });
 }
 
 void note_chat(std::string_view text) {

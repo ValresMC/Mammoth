@@ -139,6 +139,11 @@
             "fingerprint": "41 57 41 56 41 55 41 54 56 57 55 53 48 83 EC 78",
             "about": "(game mode, const BlockPos&, uint8 face, bool& destroyed) -> bool: the player starts breaking a block"
         },
+        "DestroyBlock": {
+            "function": "0x3769ED0",
+            "fingerprint": "55 41 57 41 56 41 55 41 54 56 57 53 48 83 EC 78",
+            "about": "(game mode, const BlockPos&, uint8 face) -> bool: completes a block break"
+        },
         "Attack": {
             "function": "0x3769010",
             "fingerprint": "55 41 57 41 56 41 54 56 57 53 48 81 EC F0 01 00",
@@ -156,6 +161,10 @@
         "StartDestroySlot": {
             "vtable": "0x8",
             "about": "(mode, const BlockPos&, uint8 face, bool& destroyed) -> bool"
+        },
+        "DestroyBlockSlot": {
+            "vtable": "0x10",
+            "about": "(mode, const BlockPos&, uint8 face) -> bool: completes a block break through the game's own action"
         },
         "ContinueDestroySlot": {
             "vtable": "0x18",
@@ -571,6 +580,49 @@
         "SimTimeScale": {
             "value": "3007",
             "about": "the event that sets how fast the client simulates"
+        }
+    },
+    "MobEffectPacket": {
+        "Id": {
+            "value": "0x1C",
+            "about": "the packet id returned by the MobEffectPacket vtable"
+        },
+        "LayoutCheck": {
+            "site": "0x33e3faa",
+            "fingerprint": "0F B6 57 3C 48 8B 06 48 8B 40 18 4C 8D 05",
+            "about": "the serializer reads the effect event byte from this layout"
+        },
+        "RuntimeId": {
+            "field": "0x30",
+            "about": "uint64 target actor runtime id"
+        },
+        "Duration": {
+            "field": "0x38",
+            "about": "int32 duration in ticks"
+        },
+        "Event": {
+            "field": "0x3c",
+            "about": "uint8 add, update or remove"
+        },
+        "EffectId": {
+            "field": "0x40",
+            "about": "int32 effect id"
+        },
+        "Amplifier": {
+            "field": "0x44",
+            "about": "int32 zero-based effect level"
+        },
+        "Particles": {
+            "field": "0x48",
+            "about": "bool whether to show particles"
+        },
+        "Ambient": {
+            "field": "0x49",
+            "about": "bool whether the effect is ambient"
+        },
+        "Tick": {
+            "field": "0x50",
+            "about": "uint64 input tick, zero for an effect without a server input tick"
         }
     },
     "Commands": {

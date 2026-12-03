@@ -15,6 +15,7 @@ final class FakeNative {
     public static array $listening = [];
 
     public static bool $inWorld = false;
+    public static ?int $session = null;
     public static int $dimension = 0;
     /** @var array<string, string> */
     public static array $blocks = [];

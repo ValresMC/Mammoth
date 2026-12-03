@@ -33,7 +33,11 @@ function playing(): bool {
 }
 
 function session(): int {
-    return FakeNative::$inWorld ? \mammoth\Session::SINGLEPLAYER : \mammoth\Session::NONE;
+    return FakeNative::$session ?? (FakeNative::$inWorld ? \mammoth\Session::SINGLEPLAYER : \mammoth\Session::NONE);
+}
+
+function game_version(): string {
+    return '1.26.65.1';
 }
 
 function player(int $op, array $arguments): array {

@@ -234,7 +234,7 @@ entity doesn't have, like an item's health, is null.
 |---|---|
 | Inventory | `getInventory()`, `getHeldItem()`, each an `Item` with its name, count, meta and durability |
 | Armor | `getArmorInventory()`: helmet, chestplate, leggings and boots, null where nothing is worn |
-| Effects | `getEffects()`, `getEffect()`: each an `Effect` with its vanilla name, level and ticks left |
+| Effects | `getEffects()` and `getEffect()` read the active effects. `setLocalEffect($id, $level, $ticks)` applies an effect in the client on supported builds. Use level `0` to remove it. |
 | Open container | `getOpenContainer()`: the chest, furnace or inventory on screen, its `getCollections()`, `getItems()` and block position (null for your inventory); `shiftClick()`, `swap()`, `drop()`, `close()` click like you do, on the screen's next tick |
 | Movement keys | `getMoveKeys()`: the `MoveKey`s down this update; `setMoveKey()` holds forward, back, left, right, sneak or sprint down or up, null gives it back to the keyboard |
 | Reach | `setReach()`, `getReach()`: how far you hit entities; a server keeps its own limit |
