@@ -302,8 +302,7 @@ final class PluginManager {
      */
     private function updateNativeEvents(): void {
         foreach (NativeEvent::CLASSES as $id => $class) {
-            // the command map reads every line the chat box sends
-            $listening = $id === NativeEvent::CHAT_SEND;
+            $listening = false;
             for ($current = $class; $current !== false && !$listening; $current = get_parent_class($current)) {
                 $listening = !empty($this->handlers[$current]);
             }

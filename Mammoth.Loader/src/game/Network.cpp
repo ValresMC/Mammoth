@@ -56,6 +56,8 @@ bool client_source_known = false;
 std::string chat_template;
 std::string chat_text;
 std::string pending_chat_text;
+// the receive stream borrows these bytes through decoding, before the next packet
+std::string client_receive_buffer;
 // the world's time from the last SetTimePacket, and when it came; the client thread only
 std::optional<std::int64_t> world_time;
 std::chrono::steady_clock::time_point world_time_at{};
@@ -139,17 +141,26 @@ void on_receive(safetyhook::Context& context) {
     const auto* data = reinterpret_cast<const char*>(context.rax);
     const auto size = static_cast<std::size_t>(context.rdi);
     const DWORD thread = GetCurrentThreadId();
-    if (data != nullptr && size != 0 && client_thread() &&
-        packet_id({data, size}) == offsets::get().SetTimePacket.Id) {
-        if (const auto zigzag = body_varint({data, size})) {
-            world_time = static_cast<std::int64_t>(*zigzag >> 1) ^ -static_cast<std::int64_t>(*zigzag & 1);
-            world_time_at = std::chrono::steady_clock::now();
+    if (data != nullptr && size != 0) {
+        const std::string_view bytes{data, size};
+        const int id = packet_id(bytes);
+        const bool client = client_thread();
+        if (client && id == offsets::get().SetTimePacket.Id) {
+            if (const auto zigzag = body_varint(bytes)) {
+                world_time = static_cast<std::int64_t>(*zigzag >> 1) ^ -static_cast<std::int64_t>(*zigzag & 1);
+                world_time_at = std::chrono::steady_clock::now();
+            }
         }
-    }
-    const bool drop = data != nullptr && size != 0 && receive_listener(Packet{packet_id({data, size}), {data, size}});
-    if (drop) {
-        dropping.store(thread, std::memory_order_relaxed);
-        return;
+        std::optional<std::string> replacement;
+        if (receive_listener(Packet{id, bytes}, replacement)) {
+            dropping.store(thread, std::memory_order_relaxed);
+            return;
+        }
+        if (client && replacement && !replacement->empty()) {
+            client_receive_buffer = std::move(*replacement);
+            context.rax = reinterpret_cast<std::uintptr_t>(client_receive_buffer.data());
+            context.rdi = client_receive_buffer.size();
+        }
     }
     DWORD expected = thread;
     dropping.compare_exchange_strong(expected, 0, std::memory_order_relaxed);

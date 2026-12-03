@@ -3,9 +3,9 @@ main: example\showcase\Main
 version: 1.0.0
 api: 1.0.0
 author: Mammoth
-description: Shows what you click, break, place and hit, and adds a .hello command.
+description: Shows what you click, break, place and hit, and adds a /-hello command.
 commands:
   hello:
     description: Says hello
-    usage: .hello [name]
+    usage: /-hello [name]
     aliases: [hi]

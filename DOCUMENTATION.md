@@ -76,8 +76,17 @@ class Main extends PluginBase implements Listener {
 }
 ```
 
-Commands are typed in the chat with a `.` in front, `.hello`, and never reach the server. Handlers take `@priority`,
-`@handleCancelled` and `@notHandler` like in PocketMine-MP. A plugin can be a folder or a `.phar`.
+Declare the unprefixed command name in `plugin.yml` and handle it in `onCommand()`. Type `/-hello`
+in the chat to run it locally. `/-` opens the local help, and ordinary slash commands still
+go to the server.
+
+On protocol 2225, Mammoth adds local names and aliases to the server's
+[AvailableCommandsPacket](https://mojang.github.io/bedrock-protocol-docs/1.26.65/packets/available-commands-packet/)
+for chat suggestions. Load the plugin before joining. Reconnect after loading, disabling or reloading a
+plugin if the chat still shows the previous suggestions. Arguments are parsed by the plugin.
+
+Handlers take `@priority`, `@handleCancelled` and `@notHandler` like in PocketMine-MP. A plugin can be a folder
+or a `.phar`.
 
 - **Tasks** run on the game's ticks, 20 a second, through `$this->getScheduler()`.
 - **Configs**: `saveDefaultConfig()`, `getConfig()` and `saveConfig()` keep a plugin's `config.yml` in
@@ -187,6 +196,39 @@ entity doesn't have, like an item's health, is null.
 `chat()` sends the packet your last line of chat went out as with the new text, since that packet changes with every
 version: it works once you typed one line yourself on that server. The time comes from the server's last
 `SetTimePacket`, so it stays null until one comes; `getBlock()` reads nothing while the world is paused.
+
+### Sending packets to the server
+
+`Game::getNetworkSession()` sends through the game's current connection while you are in a world.
+Implement `mammoth\network\ServerboundPacket` for a packet you want to send. Return its protocol id from
+`getPacketId()` and encode only the body in `encodePayload()`; Mammoth writes the header.
+
+```php
+$sent = $plugin->getGame()->getNetworkSession()->sendPacket($packet);
+```
+
+Use `sendRawPacket($buffer)` if the bytes already include the header varint. Either send returns `false`
+if the client cannot send it. A `true` result means the client's send function ran, with no confirmation
+from the server. These sends use the same path as `LocalPlayer::sendDataPacket()` and do not raise
+`DataPacketSendEvent`.
+
+Mammoth includes these `mammoth\network\packet` classes for Bedrock protocol 2225, used by 1.26.60
+and 1.26.65. The formats follow [Axolotl-PM BedrockProtocol](https://github.com/axolotl-pm/BedrockProtocol/tree/316192185881019847caad9961d9f9cd4dfeb788/src)
+and the [Mojang protocol reference](https://mojang.github.io/bedrock-protocol-docs/1.26.65/).
+
+| Class | When to send it |
+|---|---|
+| `RequestChunkRadiusPacket($radius, $maxRadius)` | Changing the requested view distance in chunks. The server decides the final radius. |
+| `ModalFormResponsePacket::respond($formId, $response)` or `::cancel($formId)` | Answering an open server form. Use the id from the matching `ModalFormRequestPacket` and the response type the form expects. |
+| `ServerSettingsRequestPacket()` | Requesting a settings form from a server that implements this request. |
+
+```php
+use mammoth\network\packet\RequestChunkRadiusPacket;
+
+$sent = $plugin->getGame()->getNetworkSession()->sendPacket(new RequestChunkRadiusPacket(8, 12));
+```
+
+For chat or commands, use `LocalPlayer::chat()` or `LocalPlayer::runCommand()` so the client builds the packet.
 
 ### Watching and replaying a region
 
@@ -322,7 +364,7 @@ find, and the log and the app name what looks wrong.
 
 ## Reloading
 
-Use `.reload` in the chat, Reload in the app, or
+Use `/-reload` in the chat, Reload in the app, or
 `$this->getGame()->reload()` to refresh plugin code. Mammoth disables the
 plugins and starts a fresh PHP request in the loaded game. Enable Reload
 on change in the app to do this after source files settle. When updating
@@ -386,7 +428,7 @@ Mojang, and all trademarks belong to their owners.
 
 ## Recording server terrain
 
-Install the MapCapture example. Enter a world and run `.mapcapture`. It saves
+Install the MapCapture example. Enter a world and run `/-mapcapture`. It saves
 the loaded chunks around you and then captures new chunks as you travel. Run
 the command again to finish and keep the world open while the queued chunks
 are saved. You can also use `World::captureChunk()` from

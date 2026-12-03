@@ -8,11 +8,11 @@ use mammoth\Game;
 use mammoth\plugin\Plugin;
 
 /**
- * client side commands: typed in the chat with a . in front, run here and never sent to the server
+ * client side commands: typed in the chat with /- in front
  */
 final class CommandMap {
 
-    public const PREFIX = '.';
+    public const PREFIX = '/-';
 
     /** @var array<string, Command> by lowercase name and alias */
     private array $commands = [];
@@ -54,7 +54,7 @@ final class CommandMap {
     }
 
     /**
-     * runs the line when it is one of our commands; false leaves it to the chat
+     * consumes local commands and leaves other lines to the game
      */
     public function dispatch(string $line): bool {
         if (!str_starts_with($line, self::PREFIX)) {
@@ -62,9 +62,13 @@ final class CommandMap {
         }
         $arguments = preg_split('/\s+/', trim(substr($line, strlen(self::PREFIX)))) ?: [];
         $label = array_shift($arguments) ?? '';
+        if ($label === '') {
+            $label = 'help';
+        }
         $command = $this->getCommand($label);
         if ($command === null) {
-            return false;
+            $this->game->getLocalPlayer()?->sendMessage('§cUnknown local command. Type /-help for the list.');
+            return true;
         }
         try {
             if (!$command->execute($label, $arguments)) {

@@ -7,6 +7,7 @@ namespace mammoth\tests\command;
 use mammoth\command\Command;
 use mammoth\command\CommandMap;
 use mammoth\Game;
+use mammoth\native\NativeEvent;
 use mammoth\tests\FakeNative;
 use mammoth\tests\TestPlugin;
 use PHPUnit\Framework\TestCase;
@@ -39,8 +40,8 @@ final class CommandMapTest extends TestCase {
     public function testRunsALineWithThePrefix(): void {
         $this->register('greet', ['hi']);
 
-        self::assertTrue($this->map->dispatch('.greet  Steve   Alex '));
-        self::assertTrue($this->map->dispatch('.HI'));
+        self::assertTrue($this->map->dispatch('/-greet  Steve   Alex '));
+        self::assertTrue($this->map->dispatch('/-HI'));
         self::assertSame([['greet', ['Steve', 'Alex']], ['HI', []]], $this->runs);
     }
 
@@ -48,9 +49,21 @@ final class CommandMapTest extends TestCase {
         $this->register('greet');
 
         self::assertFalse($this->map->dispatch('greet'));
-        self::assertFalse($this->map->dispatch('.unknown'));
+        self::assertFalse($this->map->dispatch('.greet Steve'));
         self::assertFalse($this->map->dispatch('/greet'));
         self::assertSame([], $this->runs);
+    }
+
+    public function testHandlesOnlyLocalSlashRequests(): void {
+        $this->register('greet', ['hi']);
+        $dispatch = FakeNative::$dispatch;
+
+        self::assertTrue($dispatch(NativeEvent::COMMAND_REQUEST, ["\x4d\x0c/-hi  Steve "]));
+        self::assertTrue($dispatch(NativeEvent::COMMAND_REQUEST, ["\x4d\x02/-"]));
+        self::assertTrue($dispatch(NativeEvent::COMMAND_REQUEST, ["\x4d\x09/-unknown"]));
+        self::assertFalse($dispatch(NativeEvent::COMMAND_REQUEST, ["\x4d\x06/greet"]));
+        self::assertFalse($dispatch(NativeEvent::COMMAND_REQUEST, ["\x4d\x06/-hi"]));
+        self::assertSame([['hi', ['Steve']]], $this->runs);
     }
 
     public function testATakenLabelStaysWithItsOwner(): void {
@@ -58,7 +71,7 @@ final class CommandMapTest extends TestCase {
         $this->register('mine');
 
         self::assertSame($first, $this->map->getCommand('mine'));
-        self::assertTrue(FakeNative::loggedContaining('.mine is taken'));
+        self::assertTrue(FakeNative::loggedContaining('/-mine is taken'));
     }
 
     public function testAFailingCommandIsStillHandled(): void {
@@ -66,7 +79,7 @@ final class CommandMapTest extends TestCase {
             throw new \RuntimeException('command broke');
         }));
 
-        self::assertTrue($this->map->dispatch('.fails'));
+        self::assertTrue($this->map->dispatch('/-fails'));
         self::assertTrue(FakeNative::loggedContaining('RuntimeException: command broke'));
     }
 

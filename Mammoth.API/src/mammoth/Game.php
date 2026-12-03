@@ -5,14 +5,15 @@ declare(strict_types=1);
 namespace mammoth;
 
 use mammoth\command\CommandMap;
+use mammoth\command\CommandPackets;
 use mammoth\event\Cancellable;
 use mammoth\event\chat\ChatEvent;
-use mammoth\event\chat\ChatSendEvent;
 use mammoth\event\server\DataPacketSendEvent;
 use mammoth\log\Logger;
 use mammoth\native\AppLink;
 use mammoth\native\Watcher;
 use mammoth\native\NativeEvent;
+use mammoth\network\NetworkSession;
 use mammoth\player\LocalPlayer;
 use mammoth\plugin\Plugin;
 use mammoth\plugin\PluginManager;
@@ -45,6 +46,7 @@ final class Game {
     /** @var array<string, TaskScheduler> by plugin name */
     private array $schedulers = [];
     private readonly LocalPlayer $localPlayer;
+    private readonly NetworkSession $networkSession;
     private readonly AppLink $appLink;
     private readonly Watcher $watcher;
     private readonly ResourcePackTracker $resourcePacks;
@@ -54,6 +56,7 @@ final class Game {
         $this->commandMap = new CommandMap($this);
         $this->pluginManager = new PluginManager($this);
         $this->localPlayer = new LocalPlayer();
+        $this->networkSession = new NetworkSession();
         $this->appLink = new AppLink($this);
         $this->watcher = new Watcher($this);
         $this->resourcePacks = new ResourcePackTracker($this->pluginManager);
@@ -169,6 +172,10 @@ final class Game {
      */
     public function getLocalPlayer(): ?LocalPlayer {
         return native\in_world() ? $this->localPlayer : null;
+    }
+
+    public function getNetworkSession(): NetworkSession {
+        return $this->networkSession;
     }
 
     public function isInWorld(): bool {
@@ -333,6 +340,20 @@ final class Game {
                 $this->resourcePacks->receive($arguments[0], $arguments[1]);
                 return false;
             }
+            if ($id === NativeEvent::COMMAND_REQUEST) {
+                $line = CommandPackets::localRequest($arguments[0]);
+                return $line !== null && $this->commandMap->dispatch($line);
+            }
+            if ($id === NativeEvent::AVAILABLE_COMMANDS) {
+                // the command records use the protocol shared by the verified 26.60 through 26.65 builds
+                if (in_array($this->getVersion(), ['1.26.60.5', '1.26.63.1', '1.26.65.1'], true)) {
+                    $buffer = CommandPackets::advertise($arguments[0], $this->commandMap->getCommands());
+                    if ($buffer !== null) {
+                        native\replace_buffer($buffer);
+                    }
+                }
+                return false;
+            }
             if ($id === NativeEvent::TICK) {
                 $this->tick++;
                 foreach ($this->schedulers as $scheduler) {
@@ -346,10 +367,6 @@ final class Game {
             $event = NativeEvent::create($id, $arguments);
             if ($event === null) {
                 return false;
-            }
-            // our commands never reach the chat listeners nor the server
-            if ($event instanceof ChatSendEvent && $this->commandMap->dispatch($event->getMessage())) {
-                return true;
             }
             $this->pluginManager->callEvent($event);
             if ($event instanceof DataPacketSendEvent && $event->isBufferChanged()) {

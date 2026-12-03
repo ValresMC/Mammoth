@@ -63,7 +63,7 @@ class Main extends PluginBase implements Listener {
             $this->queue($chunk);
         }
         $this->task = $this->getScheduler()->scheduleRepeatingTask(new ClosureTask($this->capture(...)), 1);
-        $player->sendMessage('Recording client chunks. Run .mapcapture again to finish.');
+        $player->sendMessage('Recording client chunks. Run /-mapcapture again to finish.');
         return true;
     }
 

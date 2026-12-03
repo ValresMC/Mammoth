@@ -3,8 +3,8 @@ main: example\entityview\Main
 version: 1.0.0
 api: 1.0.0
 author: Mammoth
-description: B shows the hitbox, name and health of every entity around you, .timer changes how fast the game runs.
+description: B shows the hitbox, name and health of every entity around you, /-timer changes how fast the game runs.
 commands:
   timer:
     description: Sets how fast the game runs, 1 is normal
-    usage: .timer <speed>
+    usage: /-timer <speed>

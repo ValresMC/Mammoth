@@ -9,4 +9,4 @@ commands:
     description: Says if you play in singleplayer, on a realm or a server
   peek:
     description: Dumps game memory
-    usage: .peek <rva in hex> [length]
+    usage: /-peek <rva in hex> [length]

@@ -15,8 +15,6 @@ namespace mammoth::php {
 
 // same ids as Mammoth.API/src/mammoth/native/NativeEvent.php
 enum class Event : int {
-    ResourcePackPacket = 18,
-
     KeyPress = 0,
     KeyHeld = 1,
     KeyRelease = 2,
@@ -37,6 +35,9 @@ enum class Event : int {
     // a request from the desktop app, answered through the replacement
     AppCommand = 16,
     BlockChanged = 17,
+    ResourcePackPacket = 18,
+    CommandRequest = 19,
+    AvailableCommands = 20,
     Count,
 };
 

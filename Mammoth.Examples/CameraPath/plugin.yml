@@ -7,4 +7,4 @@ description: Preview a camera path around the local player.
 commands:
   orbit:
     description: Start or cancel the camera path
-    usage: .orbit
+    usage: /-orbit

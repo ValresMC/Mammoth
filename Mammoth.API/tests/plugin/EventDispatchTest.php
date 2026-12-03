@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace mammoth\tests\plugin;
 
+use mammoth\event\chat\ChatSendEvent;
 use mammoth\event\EventPriority;
 use mammoth\event\Listener;
 use mammoth\event\render\RenderEvent;
@@ -155,14 +156,18 @@ final class EventDispatchTest extends TestCase {
 
     public function testTellsTheLoaderWhichEventsAreListenedTo(): void {
         self::assertFalse(FakeNative::$listening[NativeEvent::RENDER]);
-        self::assertTrue(FakeNative::$listening[NativeEvent::CHAT_SEND], 'the command map always reads the chat');
+        self::assertFalse(FakeNative::$listening[NativeEvent::CHAT_SEND]);
 
         $this->manager->registerEvent(RenderEvent::class, static function (): void {
         }, EventPriority::NORMAL, $this->plugin);
+        $this->manager->registerEvent(ChatSendEvent::class, static function (): void {
+        }, EventPriority::NORMAL, $this->plugin);
         self::assertTrue(FakeNative::$listening[NativeEvent::RENDER]);
+        self::assertTrue(FakeNative::$listening[NativeEvent::CHAT_SEND]);
 
         $this->manager->disablePlugin($this->plugin);
         self::assertFalse(FakeNative::$listening[NativeEvent::RENDER]);
+        self::assertFalse(FakeNative::$listening[NativeEvent::CHAT_SEND]);
     }
 
     public function testUnknownPriorityName(): void {

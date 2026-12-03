@@ -44,6 +44,8 @@ namespace {
 
 // long enough for a thread inside a disabled hook to leave it before the code goes away
 constexpr DWORD kUnloadDelay = 500;
+constexpr int kAvailableCommandsPacket = 0x4C;
+constexpr int kCommandRequestPacket = 0x4D;
 
 HMODULE self = nullptr;
 
@@ -84,7 +86,7 @@ const std::vector<Needs>& feature_needs() {
     static const std::vector<Needs> all{
         {"sendMessage() and the commands' replies",
          {&table.LocalPlayer.ApplyTurnDelta, &table.GuiData.DisplayClientMessage}},
-        {"the . commands", {&table.ChatScreen.SendChatMessage}},
+        {"the /- commands", {&table.NetworkSystem.SendInternal}},
         {"sendDataPacket()", {&table.NetworkSystem.SendInternal, &table.MinecraftPackets.CreatePacket}},
         {"getSession(), isPlaying(), the cursor and block names", {&table.LocalPlayer.ApplyTurnDelta}},
     };
@@ -183,7 +185,13 @@ bool on_send(const game::network::Packet& packet, std::optional<std::string>& re
     if (packet.id == offsets::get().InventoryTransactionPacket.Id && game::game_mode::placement_cancelled()) {
         return true;
     }
-    if (!php::listening(php::Event::DataPacketSend) || !php::on_php_thread()) {
+    if (!php::on_php_thread()) {
+        return false;
+    }
+    if (packet.id == kCommandRequestPacket && php::dispatch(php::Event::CommandRequest, {packet.buffer})) {
+        return true;
+    }
+    if (!php::listening(php::Event::DataPacketSend)) {
         return false;
     }
     const bool cancelled =
@@ -192,7 +200,7 @@ bool on_send(const game::network::Packet& packet, std::optional<std::string>& re
     return cancelled;
 }
 
-bool on_receive(const game::network::Packet& packet) {
+bool on_receive(const game::network::Packet& packet, std::optional<std::string>& replacement) {
     if (!php::on_php_thread()) {
         return false;
     }
@@ -203,6 +211,10 @@ bool on_receive(const game::network::Packet& packet) {
     }
     if (php::listening(php::Event::ResourcePackPacket) && (id == 5 || id == 6 || id == 7 || id == 82 || id == 83)) {
         php::dispatch(php::Event::ResourcePackPacket, {id, packet.buffer});
+    }
+    if (id == kAvailableCommandsPacket) {
+        php::dispatch(php::Event::AvailableCommands, {packet.buffer});
+        replacement = php::take_replacement();
     }
     return false;
 }

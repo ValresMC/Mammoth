@@ -3,31 +3,31 @@ main: example\playertools\Main
 version: 1.0.0
 api: 1.0.0
 author: Mammoth
-description: A command for each thing the player API does, typed with a dot in the chat.
+description: A command for each thing the player API does, typed with /- in the chat.
 commands:
   look:
     description: What you aim at, the block under you, the world
   slot:
     description: Holds a hotbar slot
-    usage: .slot <0-8>
+    usage: /-slot <0-8>
   drop:
     description: Drops one of what you hold
   say:
     description: Says a line in the chat as if you typed it
-    usage: .say <text>
+    usage: /-say <text>
   cmd:
     description: Runs a command
-    usage: .cmd <command>
+    usage: /-cmd <command>
   reach:
     description: Sets how far you hit entities, off goes back to the game's
-    usage: .reach <blocks|off>
+    usage: /-reach <blocks|off>
   hitbox:
     description: Sets the size of every mob's hitbox, off gives them theirs back
-    usage: .hitbox <width> <height>|off
+    usage: /-hitbox <width> <height>|off
   bright:
     description: Turns fullbright on or off
   fov:
     description: Sets the field of view
-    usage: .fov <degrees>
+    usage: /-fov <degrees>
   players:
     description: Who is in the world

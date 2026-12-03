@@ -16,8 +16,8 @@ struct Packet {
 
 // true drops the packet; a replacement goes out instead of the original bytes
 using SendListener = bool (*)(const Packet& packet, std::optional<std::string>& replacement);
-// true drops the packet before the game handles it
-using ReceiveListener = bool (*)(const Packet& packet);
+// true drops the packet; a replacement is decoded in place of the received bytes
+using ReceiveListener = bool (*)(const Packet& packet, std::optional<std::string>& replacement);
 
 // both run on the thread the game sends or handles the packet on; packets sent on the client thread give send()
 // its route to the server

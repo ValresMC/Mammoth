@@ -7,4 +7,4 @@ description: Save terrain chunks as the client loads them.
 commands:
   mapcapture:
     description: Start or finish a map recording
-    usage: .mapcapture
+    usage: /-mapcapture
